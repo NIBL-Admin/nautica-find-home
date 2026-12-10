@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Help us find your home · Nautica Insurance Brokers</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+  :root { --navy: #0b2545; --gold: #c9a227; --ink: #10233d; --soft: #f4f6f9; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; height: 100dvh; font-family: Calibri, "Segoe UI", Arial, sans-serif; color: var(--ink); background: #fff; }
+  body { display: flex; flex-direction: column; }
+  header { background: var(--navy); color: #fff; padding: calc(8px + env(safe-area-inset-top)) 14px 8px; border-bottom: 3px solid var(--gold); }
+  header .brand { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .8; }
+  header h1 { margin: 2px 0 0; font-size: 18px; line-height: 1.25; font-weight: 700; }
+  header h1 b { color: var(--gold); }
+  header p { margin: 2px 0 0; font-size: 12px; opacity: .85; }
+  #north { position: absolute; right: 10px; top: 10px; z-index: 1000; width: 44px; height: 54px; background: rgba(255,255,255,.95); border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.4); text-align: center; font-weight: 700; color: var(--navy); font-size: 14px; line-height: 1; padding-top: 4px; }
+  #mapwrap { position: relative; flex: 1; min-height: 300px; }
+  #map { position: absolute; inset: 0; }
+  #pin { position: absolute; left: 50%; top: 50%; width: 22px; height: 28px; margin: -28px 0 0 -11px; pointer-events: none; z-index: 1000; filter: drop-shadow(0 2px 2px rgba(0,0,0,.45)); }
+  #hint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 1000; background: rgba(11,37,69,.92); color: #fff; padding: 6px 12px; border-radius: 20px; font-size: 13px; white-space: nowrap; }
+  footer { padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); background: var(--soft); border-top: 1px solid #d9dee6; }
+  .row { display: flex; gap: 10px; }
+  button { font: inherit; border-radius: 10px; cursor: pointer; }
+  #ret { flex: 1; font-size: 17px; font-weight: 700; padding: 10px; background: var(--gold); color: var(--navy); border: 0; }
+  #ret:disabled { opacity: .6; }
+  #gps { font-size: 15px; padding: 10px 12px; background: #fff; color: var(--navy); border: 2px solid var(--navy); }
+  #msg { margin: 4px 0 0; font-size: 13px; }
+  #msg:empty { display: none; }
+  #done { display: none; flex: 1; align-items: center; justify-content: center; text-align: center; padding: 32px 20px; }
+  #done h2 { font-size: 28px; color: var(--navy); margin: 0 0 8px; }
+  #done p { font-size: 18px; margin: 6px 0; }
+  .why { font-size: 13px; color: #4a5a70; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Nautica Insurance Brokers Limited</div>
+  <h1 id="ask">Please drag the map until the pin sits on your home, then press Proceed.</h1>
+  <p>Help us find your home for your insurance quotation. Questions? Call Nautica on 275-8038.</p>
+</header>
+<div id="mapwrap">
+  <div id="map" role="application" aria-label="Map of your area. Drag the map until the pin sits on your roof."></div>
+  <svg id="pin" viewBox="0 0 44 56" aria-hidden="true"><path d="M22 2C11 2 3 10.5 3 21c0 14 19 33 19 33s19-19 19-33C41 10.5 33 2 22 2z" fill="#c9a227" stroke="#0b2545" stroke-width="3"/><circle cx="22" cy="21" r="7" fill="#0b2545"/></svg>
+  <div id="hint">Drag the map, not the pin</div>
+  <div id="north" aria-label="North is up"><svg width="20" height="26" viewBox="0 0 20 26" aria-hidden="true"><path d="M10 0 L19 24 L10 18 L1 24 Z" fill="#0b2545"/><path d="M10 0 L10 18 L1 24 Z" fill="#c9a227"/></svg><div>N</div></div>
+</div>
+<div id="done" role="status">
+  <div>
+    <h2>Thank you</h2>
+    <p>Your home's location has been sent to your Nautica broker.</p>
+    <p class="why">You can close this page.</p>
+  </div>
+</div>
+<footer id="foot">
+  <div class="row">
+    <button id="ret" type="button">This is my home – Proceed</button>
+  </div>
+  <p id="msg" aria-live="polite"></p>
+</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(function () {
+  var STORE = 'https://zwpwwmsqxpnpcfvialry.supabase.co/functions/v1/ho-pin';
+  // Moved from Vercel to GitHub Pages (Richard Ramdwar, voice 10 Dec 2026, "Use GitHub"). On Vercel the Google Maps BROWSER key came
+  // from /api/config; GitHub Pages has no server, so the key goes here. It is a browser key (visible in any page that uses it), restricted
+  // in Google Cloud to this address. Left blank, the page shows the Esri aerial map instead, as it always has without a key.
+  var GOOGLE_MAPS_BROWSER_KEY = '';
+  var q = new URLSearchParams(location.search);
+  // Short link /h/<token> (29 Nov 2026: one short line that opens from any phone's mail app); the older ?t= form still works.
+  // On GitHub Pages the /h/<token> address is answered by 404.html, an exact copy of this page.
+  var pm = location.pathname.match(/\/h\/([a-f0-9]{32,64})/i);
+  var t = ((pm && pm[1]) || q.get('t') || '').toLowerCase(), ref = q.get('ref') || '', addr = (q.get('a') || '').slice(0, 120);
+  // 29 Nov 2026 (Richard): put the address in the ask, smaller header.
+  if (addr) { var h = document.getElementById('ask'); h.textContent = 'Please drag the map until the pin sits on your home, '; var bb = document.createElement('b'); bb.textContent = addr; h.appendChild(bb); h.appendChild(document.createTextNode(', then press Proceed.')); }
+  var lat = parseFloat(q.get('lat')), lng = parseFloat(q.get('lng'));
+  var how = 'slid', acc = null, map = null, gmap = null;
+  var msg = function (s) { document.getElementById('msg').textContent = s; };
+  if (!/^[a-f0-9]{32,64}$/.test(t)) { msg('This link is incomplete. Please use the link in your email, or call Nautica on 275-8038.'); document.getElementById('ret').disabled = true; }
+  var start = [10.6667, -61.5167], zoom = 11;
+  function setStart(a, b) { if (isFinite(a) && isFinite(b)) { start = [a, b]; zoom = 18; } }
+  setStart(lat, lng);
+  function centre() {
+    if (gmap) { var c = gmap.getCenter(); return { lat: c.lat(), lng: c.lng() }; }
+    var m = map.getCenter(); return { lat: m.lat, lng: m.lng };
+  }
+  function setCentre(a, b, z) {
+    if (gmap) { gmap.setCenter({ lat: a, lng: b }); if (z) gmap.setZoom(z); }
+    else map.setView([a, b], z || map.getZoom());
+  }
+  function leaflet() {
+    if (map) return;
+    map = L.map('map', { zoomControl: true, attributionControl: true }).setView(start, zoom);
+    // 29 Nov 2026 (Richard, "for the sake of a test, aerial view"): Esri aerial with street names, TEST ONLY until Nautica's Google key is in.
+    var ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+    L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' }).addTo(map);
+    L.tileLayer(ESRI + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19 }).addTo(map);
+    L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19 }).addTo(map);
+    L.control.scale({ imperial: true, metric: false, position: 'bottomleft' }).addTo(map);
+    map.on('dragstart', function () { how = 'slid'; acc = null; });
+  }
+  // The best guess registered with a short link, then the map: satellite when Nautica's Google key allows this address, else the street map.
+  (isFinite(lat) || !/^[a-f0-9]{32,64}$/.test(t) ? Promise.resolve() : fetch(STORE + '?t=' + t).then(function (r) { return r.json(); }).then(function (j) { if (j && j.guess) setStart(j.guess.lat, j.guess.lng); if (j && j.case_ref) ref = j.case_ref; }).catch(function () {}))
+  .then(function () { return { key: GOOGLE_MAPS_BROWSER_KEY }; }).then(function (c) {
+    if (!c || !c.key) throw 0;
+    window.__nfhReady = function () {
+      gmap = new google.maps.Map(document.getElementById('map'), { center: { lat: start[0], lng: start[1] }, zoom: zoom, mapTypeId: 'hybrid', tilt: 0, streetViewControl: false, fullscreenControl: false, mapTypeControl: false, gestureHandling: 'greedy', clickableIcons: false });
+      gmap.addListener('dragstart', function () { how = 'slid'; acc = null; });
+    };
+    var s = document.createElement('script');
+    s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(c.key) + '&v=weekly&region=TT&language=en-GB&callback=__nfhReady';
+    s.onerror = leaflet; document.head.appendChild(s);
+    setTimeout(function () { if (!gmap && !map) leaflet(); }, 6000);
+  }).catch(leaflet);
+  document.getElementById('ret').onclick = function () {
+    var c = centre(), b = this; b.disabled = true; msg('Sending…');
+    fetch(STORE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: t, lat: c.lat, lng: c.lng, how: how, accuracy: acc, ref: ref }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j.saved) throw new Error(j.error || 'not saved');
+        document.getElementById('mapwrap').style.display = 'none'; document.getElementById('foot').style.display = 'none';
+        document.getElementById('done').style.display = 'flex'; document.querySelector('header p').textContent = 'Location received.';
+      })
+      .catch(function (e) { b.disabled = false; msg((e && e.message && e.message !== 'not saved' ? e.message : 'We could not send your location.') + ' Please try again.'); });
+  };
+})();
+</script>
+</body>
+</html>
